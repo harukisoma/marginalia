@@ -2,11 +2,11 @@ export const AI_IDLE_MS=90000,AI_MAX_MS=600000;
 export function prepareAIInput(body){
  const {prompt,context,history,model}=body;
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>30000||!Array.isArray(context)||!context.length||typeof model!=='string')throw new Error('送信内容を確認してください。');
- if(context.some(page=>typeof page.id!=='string'||typeof page.markdown!=='string'))throw new Error('参照リーフの形式が不正です。');
+ if(context.some(page=>typeof page.id!=='string'||typeof page.markdown!=='string'))throw new Error('参照ページの形式が不正です。');
  // Embedded pictures remain in the notebook, but their megabytes of binary data
  // are not useful to this text editor. Markers must never appear in an edit.
  const pages=context.map(page=>({id:page.id,title:page.title,markdown:page.markdown.replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\r\n]+/g,'marginalia-embedded-image')}));
- if(pages.reduce((sum,page)=>sum+page.markdown.length,0)>180000)throw new Error('参照する本文が長すぎます。「開いているリーフ」に絞るか、リーフを分けて依頼してください。');
+ if(pages.reduce((sum,page)=>sum+page.markdown.length,0)>180000)throw new Error('参照する本文が長すぎます。「開いているページ」に絞るか、ページを分けて依頼してください。');
  const messages=[];let length=0;
  for(const item of (Array.isArray(history)?history:[]).slice(-8).reverse()){
   if(!['user','assistant'].includes(item.role)||typeof item.content!=='string')continue;

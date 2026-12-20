@@ -155,7 +155,7 @@ function VoiceDialog({editor,pageId,authorize,selectedText,onClose}:{editor:Edit
   try{
    await checkpoint('音声入力を挿入する前');
    const page=pages.get(pageId);
-   if(!alive.current||editor.isDestroyed||!page||page.deleted)throw new Error('挿入先のリーフを確認できません。文字起こしをコピーしてください。');
+   if(!alive.current||editor.isDestroyed||!page||page.deleted)throw new Error('挿入先のページを確認できません。文字起こしをコピーしてください。');
    const anchor=voiceAnchorKey.getState(editor.state);
    if(!anchor?.valid)throw new Error('挿入先の文章が変更・削除されました。文字起こしをコピーし、挿入位置を選び直してください。');
    if(!editor.commands.insertContentAt(anchor.position,transcriptContent(text.trim())))throw new Error('挿入できませんでした。文章をコピーして本文に貼り付けてください。');

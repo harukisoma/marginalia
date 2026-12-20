@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {boundedSync,syncIssue,syncRetryDelay} from '../src/sync-network.mjs';
 test('sync failures identify service outages, timeouts and login errors without exposing opaque transport text',()=>{
- for(const error of [{code:'PGRST002',message:'unavailable'},new DOMException('The operation timed out.','TimeoutError'),{message:'TimeoutError: The operation timed out.'}]){const issue=syncIssue(error);assert.equal(issue.retryable,true);assert.match(issue.message,/記録/);assert.doesNotMatch(issue.message,/TimeoutError|schema cache/);}
+ for(const error of [{name:'AuthRetryableFetchError',message:'Unexpected error'}, {code:'PGRST002',message:'unavailable'},new DOMException('The operation timed out.','TimeoutError'),{message:'TimeoutError: The operation timed out.'}]){const issue=syncIssue(error);assert.equal(issue.retryable,true);assert.match(issue.message,/記録/);assert.doesNotMatch(issue.message,/TimeoutError|schema cache/);}
  assert.equal(syncIssue({code:'PT409'}).retryable,true);assert.equal(syncIssue({code:'40001'}).retryable,true);assert.equal(syncIssue({code:'PGRST301'}).retryable,false);
  assert.deepEqual([1,2,3,4,5,10].map(syncRetryDelay),[5000,10000,20000,40000,80000,120000]);
 });

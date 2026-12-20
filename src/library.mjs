@@ -30,7 +30,7 @@ export function groupLeaves(pages,group='none',lookup=(_id)=>undefined){
  const groups=new Map();
  for(const page of pages){
   const key=group==='kind'?page.kind:group==='status'?page.status:group==='parent'?(page.parent&&lookup(page.parent)&&!lookup(page.parent).deleted?page.parent:'none'):'all';
-  if(!groups.has(key))groups.set(key,{key,label:group==='kind'?({book:'本',paper:'論文',note:'ノート',journal:'日記'}[key]||key):group==='status'?(leafStatuses[key]||key):group==='parent'?(lookup(key)?.title||'親リーフなし'):'すべてのリーフ',pages:[]});
+  if(!groups.has(key))groups.set(key,{key,label:group==='kind'?({book:'本',paper:'論文',note:'ノート',journal:'日記'}[key]||key):group==='status'?(leafStatuses[key]||key):group==='parent'?(lookup(key)?.title||'親ページなし'):'すべてのページ',pages:[]});
   groups.get(key).pages.push(page);
  }
  if(group==='status')return [...groups.values()].sort((a,b)=>['reading','unread','done'].indexOf(a.key)-['reading','unread','done'].indexOf(b.key));

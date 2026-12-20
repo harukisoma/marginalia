@@ -55,7 +55,7 @@ export function RecoveryDialog({journalOnly,allowRestore,onClose,onRestore,onNot
 
  const preview=leaf&&copy.current?getPageHTML(leaf.id,false,copy.current):'';
  return <Dialog title={journalOnly?'バックアップから日記を探す':'自動バックアップと復元'} className="recovery-modal" onClose={onClose}>
-  <p className="recovery-intro">この端末に定期保存した直近30件と、更新や削除の前などに保護したバックアップを確認できます。復元すると別のリーフを作成します。</p>
+  <p className="recovery-intro">この端末に定期保存した直近30件と、更新や削除の前などに保護したバックアップを確認できます。復元すると別のページを作成します。</p>
   {error&&<p className="recovery-error" role="alert">{error}</p>}
   {busy&&<p role="status">バックアップを処理しています…</p>}
   {selected?<>
@@ -66,15 +66,15 @@ export function RecoveryDialog({journalOnly,allowRestore,onClose,onRestore,onNot
    {leaves.length?<div className="recovery-browser">
     <div className="recovery-leaves">{leaves.map(page=><button key={page.id} disabled={busy} className={leaf?.id===page.id?'active':''} onClick={()=>setLeaf(page)}>{page.title}{page.deleted?'（ゴミ箱）':''}</button>)}</div>
     <div className="recovery-preview">{leaf?<>
-     <div className="recovery-preview-heading"><h3>{leaf.title}</h3><button className="primary" disabled={!allowRestore||busy} onClick={()=>void restore()}><Undo2 size={14}/>別リーフとして復元</button></div>
+     <div className="recovery-preview-heading"><h3>{leaf.title}</h3><button className="primary" disabled={!allowRestore||busy} onClick={()=>void restore()}><Undo2 size={14}/>別ページとして復元</button></div>
      <div className="prose" dangerouslySetInnerHTML={{__html:preview}}/>
-    </>:<p>{journalOnly?'確認したい日記を選んでください。':'復元したいリーフを選んでください。'}</p>}</div>
-   </div>:<p>{journalOnly?'このバックアップに日記はありません。':'このバックアップにリーフはありません。'}</p>}
+    </>:<p>{journalOnly?'確認したい日記を選んでください。':'復元したいページを選んでください。'}</p>}</div>
+   </div>:<p>{journalOnly?'このバックアップに日記はありません。':'このバックアップにページはありません。'}</p>}
   </>:<div className="recovery-list">
    {items.map(item=><div key={item.id}>
     <button className="recovery-open" disabled={busy} onClick={()=>void select(item)}>
      <strong>{new Date(item.created).toLocaleString('ja-JP')}</strong>
-     <small>{item.reason} · {item.count}リーフ{item.protected?' · 長期保護':''}</small>
+     <small>{item.reason} · {item.count}ページ{item.protected?' · 長期保護':''}</small>
     </button>
     <button aria-label={new Date(item.created).toLocaleString('ja-JP')+'のバックアップを保存'} title="ファイルとして保存" onClick={()=>void downloadRecovery(item.id).catch(e=>onNotice(e.message))}><Download size={16}/></button>
    </div>)}

@@ -4,7 +4,7 @@ const query=new URLSearchParams(location.search),origin=query.get('origin'),stat
 const status=document.querySelector('#status'),error=document.querySelector('#error'),connect=document.querySelector('#connect'),finish=document.querySelector('#finish');
 async function api(path,body){const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+pairing,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok)throw new Error(result.error||'接続を確認できませんでした。');return result;}
 function complete(){
- if(window.opener&&origin&&state){window.opener.postMessage({type:'marginalia-companion-ready',state,pairing},origin);status.textContent='Marginaliaへ接続しています…';}
+ if(window.opener&&origin&&state){window.opener.postMessage({type:'marginalia-companion-ready',state,pairing},origin);status.textContent='memoへ接続しています…';}
  else{status.textContent='ChatGPTへの接続が完了しました。';document.querySelector('#done').hidden=false;}
 }
 async function check(){

@@ -3,13 +3,36 @@ import {withAbort} from '../src/ai-request.mjs';
 function databaseQuery(query){const signal=AbortSignal.timeout(15000);return withAbort(()=>query.abortSignal?query.abortSignal(signal):query,signal);}
 export class AIRelay{
  constructor({hostId,read,save,inference,models,connected}){Object.assign(this,{hostId,read,save,inference,models,connected});this.client=null;this.busy=false;}
- async connect(config,tokens){
-  const url=new URL(config.url);if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co')||!String(config.key).startsWith('sb_publishable_'))throw new Error('Supabaseの公開接続情報を確認してください。');
-  this.stop();const store=await this.read('cloud-auth.json')||{};
-  const storage={getItem:async k=>store[k]??null,setItem:async(k,v)=>{store[k]=v;await this.save('cloud-auth.json',store);},removeItem:async k=>{delete store[k];await this.save('cloud-auth.json',store);}};
-  const client=createClient(config.url,config.key,{auth:{storage,autoRefreshToken:true,persistSession:true,detectSessionInUrl:false}});
-  if(tokens){const {error}=await withAbort(()=>client.auth.setSession(tokens),AbortSignal.timeout(20000));if(error)throw new Error('クラウドのログイン情報を確認できませんでした。');}
-  const {data:{user},error}=await withAbort(()=>client.auth.getUser(),AbortSignal.timeout(20000));if(error||!user)throw new Error('先にアプリのクラウド同期へログインしてください。');
+ authConfig(config){
+  const url=new URL(config.url);
+  if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co')||url.username||url.password||!String(config.key).startsWith('sb_publishable_'))throw new Error('Supabaseの公開接続情報を確認してください。');
+  return {url:url.origin,key:config.key,independent:true};
+ }
+ async sendCode(input,email){
+  const config=this.authConfig(input);
+  const client=createClient(config.url,config.key,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
+  const {error}=await withAbort(()=>client.auth.signInWithOtp({email,options:{shouldCreateUser:false}}),AbortSignal.timeout(20000));
+  if(error)throw new Error('AI中継用の認証コードを送信できませんでした。メールアドレスを確認し、少し待ってから再試行してください。');
+ }
+ async connect(input,credentials){
+  const config=this.authConfig(input);
+  if(!credentials&&!input.independent)throw new Error('AI中継専用のログインが必要です。');
+  // Verify the new session before stopping an existing relay or replacing its credentials.
+  const store=credentials?{}:await this.read('cloud-relay-auth.json')||{};
+  let committed=!credentials;
+  const storage={getItem:async k=>store[k]??null,setItem:async(k,v)=>{store[k]=v;if(committed)await this.save('cloud-relay-auth.json',store);},removeItem:async k=>{delete store[k];if(committed)await this.save('cloud-relay-auth.json',store);}};
+  const client=createClient(config.url,config.key,{auth:{storage,autoRefreshToken:false,persistSession:true,detectSessionInUrl:false}});
+  if(credentials){
+   const {error}=await withAbort(()=>client.auth.verifyOtp({...credentials,type:'email'}),AbortSignal.timeout(20000));
+   if(error)throw new Error('AI中継用の最新の認証コードを確認してください。');
+  }
+  const {data:{user},error}=await withAbort(()=>client.auth.getUser(),AbortSignal.timeout(20000));
+  if(error||!user)throw new Error('AI中継専用のログインが必要です。');
+  if(credentials&&user.email?.toLowerCase()!==credentials.email.toLowerCase())throw new Error('同期アカウントを確認してください。');
+  this.stop();
+  await this.save('cloud-relay-auth.json',store);
+  committed=true;
+  await client.auth.startAutoRefresh();
   this.client=client;this.owner=user.id;this.authSubscription=client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')setTimeout(()=>{if(this.client===client)this.stop();},0);}).data.subscription;await this.save('cloud-config.json',config);await this.beat();
   this.timer=setInterval(()=>{void this.beat().catch(()=>{});},30000);this.jobs=setInterval(()=>{void this.tick().catch(()=>{});},10000);
   this.channel=client.channel('ai-queue:'+this.hostId).on('postgres_changes',{event:'INSERT',schema:'public',table:'ai_requests',filter:'owner=eq.'+this.owner},()=>void this.tick().catch(()=>{})).subscribe();void this.tick().catch(()=>{});

@@ -52,7 +52,7 @@ export function ActionMenu({label,children,actions,className=''}:{label:string;c
  </details>;
 }
 
-export function NewLeafMenu({onCreate,label='リーフを作成',compact=false}:{onCreate:(kind:Page['kind'])=>void;label?:string;compact?:boolean}){
+export function NewLeafMenu({onCreate,label='ページを作成',compact=false}:{onCreate:(kind:Page['kind'])=>void;label?:string;compact?:boolean}){
  return <ActionMenu label={label} className={compact?'new-leaf-menu compact':'new-leaf-menu'} actions={collections.map(({kind,label,description,icon:Icon})=>({label:label+'を作成',icon:<Icon size={16}/>,description,run:()=>onCreate(kind)}))}><Plus size={16}/>{!compact&&<span>{label}</span>}</ActionMenu>;
 }
 
