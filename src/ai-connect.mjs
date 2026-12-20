@@ -18,7 +18,7 @@ export async function requestCompanion(bridge,pairing,path,body,request=fetch,op
  if(!['http:','https:'].includes(parsed.protocol)||parsed.username||parsed.password||(!['127.0.0.1','localhost'].includes(parsed.hostname)&&parsed.protocol!=='https:'))throw new Error('Macの接続先URLを確認してください。');
  if(!pairing)throw new Error('このMacとの初回接続が必要です。「MacでChatGPTに接続」を押してください。');
  let response;
- try{response=await request(new URL('/api/'+path,parsed),{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+pairing,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([AbortSignal.timeout(path==='chat'?AI_MAX_MS+30000:path==='models'?35000:path==='cloud-connect'?75000:10000),...(options.signal?[options.signal]:[])])});}
+ try{response=await request(new URL('/api/'+path,parsed),{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+pairing,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([AbortSignal.timeout(path==='chat'?AI_MAX_MS+30000:path==='models'?35000:path.startsWith('cloud-relay-')?75000:10000),...(options.signal?[options.signal]:[])])});}
  catch(error){if(options.signal?.aborted)throw options.signal.reason;if(error.name==='TimeoutError')throw new Error('Macからの応答が途切れました。接続を確認して再送信してください。');throw new Error('Macに接続できません。Macが起動していることを確認してください。このMacの場合は「接続アプリを起動」を押してください。ブラウザのローカルネットワーク接続も許可してください。');}
  if(response.status===401)throw new Error('このMacとの接続を更新する必要があります。「MacでChatGPTに接続」を押してください。');
  if(response.ok&&response.headers.get('content-type')?.includes('application/x-ndjson'))return readChatStream(response,options.onProgress);

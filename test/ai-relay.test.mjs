@@ -18,3 +18,30 @@ test('stale running requests fail safely instead of leaving every later task blo
  const rows=[{id:'stale',owner:'owner',status:'running',created_at:old,updated_at:old},{id:'fresh',owner:'owner',status:'queued',created_at:now,updated_at:now,payload:{}}];
  const relay=new AIRelay({hostId:'synthetic',connected:()=>true,inference:async()=>({answer:'ok',edits:[]})});relay.client=database(rows);relay.owner='owner';await relay.tick();assert.equal(rows[0].status,'failed');assert.equal(rows[1].status,'completed');relay.stop();
 });
+
+test('legacy relay configuration cannot refresh a browser-derived session',async()=>{
+ const relay=new AIRelay({read:()=>{throw new Error('legacy credentials must never be read');}});
+ await assert.rejects(relay.connect({url:'https://demo.supabase.co',key:'sb_publishable_demo'}),/専用のログイン/);
+ assert.equal(relay.client,null);
+});
+
+test('a relay-specific email code does not reuse an existing browser or relay session',async()=>{
+ const previous=globalThis.fetch,requests=[];
+ const config={url:'https://demo.supabase.co',key:'sb_publishable_demo'};
+ const relay=new AIRelay({read:()=>{throw new Error('the code flow must not read old credentials');},save:()=>{throw new Error('failed verification must not change relay storage');}});
+ globalThis.fetch=async(input,options)=>{
+  const path=new URL(input).pathname;
+  requests.push({path,body:JSON.parse(options.body)});
+  if(path==='/auth/v1/otp')return Response.json({});
+  assert.equal(path,'/auth/v1/verify');
+  return Response.json({error_code:'otp_expired',message:'expired'},{status:403});
+ };
+ try{
+  await relay.sendCode(config,'sample@example.invalid');
+  await assert.rejects(relay.connect(config,{email:'sample@example.invalid',token:'123456'}),/最新の認証コード/);
+  assert.deepEqual(requests.map(({path})=>path),['/auth/v1/otp','/auth/v1/verify']);
+  assert.equal(requests[0].body.create_user,false);
+  assert.equal(requests[1].body.type,'email');
+  assert.equal(relay.client,null);
+ }finally{globalThis.fetch=previous;}
+});

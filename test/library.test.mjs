@@ -29,7 +29,7 @@ test('large libraries are stably ordered, grouped and paginated without losing o
  const collected=[];for(let page=1;page<=34;page++)collected.push(...pageWindow(ordered,page,30).items);
  assert.equal(collected.length,1003);assert.equal(new Set(collected.map(p=>p.id)).size,1003);
  assert.equal(pageWindow(ordered,999).current,34);assert.equal(pageWindow([],9).current,1);
- assert.deepEqual(groupLeaves(pages,'parent',id=>pages.find(p=>p.id===id)).map(group=>group.label),['親リーフなし','設計メモ']);
+ assert.deepEqual(groupLeaves(pages,'parent',id=>pages.find(p=>p.id===id)).map(group=>group.label),['親ページなし','設計メモ']);
 });
 test('search indexes retain meaningful image descriptions, code and math without base64 image payloads',()=>{
  const text=textFromBlocks({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Read me'}]},{type:'image',attrs:{src:'data:image/png;base64,private-image-bytes',alt:'図の説明'}},{type:'mathBlock',attrs:{source:'x^2'}},{type:'codeBlock',content:[{type:'text',text:'const answer = 42'}]}]});

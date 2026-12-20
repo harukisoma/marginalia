@@ -32,7 +32,7 @@ export class CloudSync{
  private flight?:{epoch:number;done:Promise<void>};
 
  constructor(config:SyncConfig,private report:(state:SyncStatus,error?:string)=>void,private protect:(reason:string)=>Promise<void>){
-  this.client=createClient(config.url,config.key);
+  this.client=createClient(config.url,config.key,{auth:{persistSession:true,autoRefreshToken:true}});
  }
 
  private update=(_update:Uint8Array,origin:unknown)=>{
@@ -69,7 +69,7 @@ export class CloudSync{
  async start(){
   if(this.closed)return false;
   const epoch=this.epoch;
-  let result;try{result=await boundedSync(()=>this.client.auth.getSession(),this.lifetime.signal);}catch(error){if(this.closed||epoch!==this.epoch)return false;throw new Error(syncIssue(error).message);}
+  let result;try{result=await boundedSync(()=>this.client.auth.getSession(),this.lifetime.signal);}catch(error){if(this.closed||epoch!==this.epoch)return false;throw error;}
   const {data:{session},error}=result;
   if(this.closed||epoch!==this.epoch)return false;
   if(error)throw error;
@@ -143,10 +143,10 @@ export class CloudSync{
      const incoming=Uint8Array.from(atob(data.state),c=>c.charCodeAt(0));
      const protection=inspectNotebookUpdate(doc,current,incoming);
      if(protection==='block'){
-      throw new Error('記録を丸ごと削除する変更を検出したため、同期を停止しました。この端末のリーフはそのままです。');
+      throw new Error('記録を丸ごと削除する変更を検出したため、同期を停止しました。この端末のページはそのままです。');
      }
      if(protection==='archive'){
-      await this.protect('同期でリーフや本文が見えなくなる前');
+      await this.protect('同期でページや本文が見えなくなる前');
       if(signal.aborted)return;
       if(toBase64(Y.encodeStateAsUpdate(doc))!==currentEncoded)continue;
      }

@@ -194,3 +194,23 @@ test('coming online bypasses outage backoff and resumes without logging out',asy
  f.setReadHook(()=>{throw new Error('network unavailable');});await sync.start();assert.ok(sync.nextAttempt>Date.now());
  f.setReadHook(null);window.dispatchEvent(new Event('online'));await sync.flush();assert.equal(f.states.at(-1).state,'synced');assert.equal(f.doc.getMap('pages').get('phone'),'offline note');sync.stop();
 });
+
+test('a temporary auth startup failure can retry without rebinding or losing the saved notebook',async()=>{
+ const f=fixture(),sync=await f.create();
+ f.storage.set('marginalia-sync-owner','synthetic-owner');
+ f.doc.getMap('pages').set('offline','draft from before reload');
+ f.setProtectHook(()=>{throw new Error('known owner should not repeat initial setup');});
+ f.setSessionHook(()=>{throw Object.assign(new Error('transport unavailable'),{name:'AuthRetryableFetchError'});});
+ try{
+  await assert.rejects(sync.start(),{name:'AuthRetryableFetchError'});
+  assert.equal(f.server.revision,0);
+  assert.equal(f.storage.get('marginalia-sync-owner'),'synthetic-owner');
+  f.setSessionHook(null);
+  assert.equal(await sync.start(),true);
+  assert.equal(f.states.at(-1).state,'synced');
+  const restored=new Y.Doc();
+  Y.applyUpdate(restored,Buffer.from(f.server.state,'base64'));
+  assert.equal(restored.getMap('pages').get('offline'),'draft from before reload');
+  restored.destroy();
+ }finally{sync.stop();}
+});

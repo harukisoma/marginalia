@@ -1,6 +1,7 @@
 const norm=value=>String(value||'').normalize('NFKC').toLocaleLowerCase('ja').replace(/\s+/g,' ').trim();
 export const taxonomyFields={
  bookGenres:{kind:'book',label:'ジャンル',multiple:true,defaults:['金融','経済','回顧録','政治','歴史','哲学','科学','ビジネス','文学','SF']},
+ bookTopics:{kind:'book',label:'関連タグ',multiple:true,defaults:[]},
  paperMajor:{kind:'paper',label:'大カテゴリ',defaults:['人文科学','社会科学','自然科学','工学','医学・生命科学','学際研究']},
  paperMiddle:{kind:'paper',label:'中カテゴリ',defaults:[]},
  paperMinor:{kind:'paper',label:'小カテゴリ',defaults:[]},

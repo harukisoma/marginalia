@@ -38,7 +38,7 @@ export function SyncDialog({config,onConfig,account,status,error,lastSync,busy,o
    <button className="primary" disabled={!canConnect} onClick={onRefresh}><RefreshCw size={16}/>今すぐ同期</button>
    <button disabled={busy} onClick={onSignOut}>ログアウト</button>
   </div>:<>
-   <p>MacとiPhoneで同じメールアドレスを使うと、各端末で日記やリーフの続きを書けます。</p>
+   <p>MacとiPhoneで同じメールアドレスを使うと、各端末で日記やページの続きを書けます。</p>
    <form onSubmit={e=>{e.preventDefault();if(canConnect&&email.trim())onSend(email.trim());}}>
     <label>同期するメールアドレス<input disabled={busy} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={e=>{setEmail(e.target.value);setCode('');}} placeholder="name@example.com"/></label>
     <div className="settings-actions"><button className="primary" disabled={!canConnect||!email.trim()}>{sentTo?'認証メールを再送':'認証メールを送る'}</button></div>

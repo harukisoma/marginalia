@@ -69,7 +69,7 @@ async function saveSnapshot(snapshot:Recovery){
    });
   }
   tx.oncomplete=()=>resolve();
-  tx.onerror=()=>reject(new Error('復元用バックアップを保存できませんでした。空き容量を確認し、全リーフを書き出してください。'));
+  tx.onerror=()=>reject(new Error('復元用バックアップを保存できませんでした。空き容量を確認し、全ページを書き出してください。'));
   tx.onabort=()=>reject(new Error('復元用バックアップの保存が中断されました。'));
  });
 }
@@ -102,11 +102,11 @@ export function recoveryPages(copy:Y.Doc):Page[]{return [...copy.getMap<Y.Map<un
 export async function importBackupForRecovery(text:string){const snapshot:Recovery={id:crypto.randomUUID(),created:Date.now(),reason:'ファイルから読み込んだバックアップ',count:0,state:backupStateFromText(text)};const copy=decodeRecovery(snapshot);try{snapshot.count=recoveryPages(copy).length;}finally{copy.destroy();}const job=queue.catch(()=>{}).then(()=>saveSnapshot(snapshot));queue=job;await job;return snapshot.id;}
 export async function downloadRecovery(id:string){const snapshot=await readRecovery(id);download('marginalia-'+new Date(snapshot.created).toISOString().slice(0,19).replaceAll(':','-')+'.json',JSON.stringify({format:BACKUP_FORMAT,state:Array.from(snapshot.state)}),'application/json');}
 export async function restoreLeafCopy(original:Page,source:Y.Doc){
- await checkpoint('リーフの復元前');
+ await checkpoint('ページの復元前');
  return doc.transact(()=>{
   const copy=createPage(original.kind);
   const parent=original.parent?pages.get(original.parent):null;
-  updatePage(copy.id,{...Object.fromEntries(['bookGenres','paperMajor','paperMiddle','paperMinor','noteTypes'].filter(key=>key in original).map(key=>[key,original[key as keyof Page]])),title:original.title+'（復元）',tags:[...original.tags],author:original.author,
+  updatePage(copy.id,{...Object.fromEntries(['bookGenres','bookTopics','paperMajor','paperMiddle','paperMinor','noteTypes'].filter(key=>key in original).map(key=>[key,original[key as keyof Page]])),title:original.title+'（復元）',tags:[...original.tags],author:original.author,
    url:original.url,status:original.status,parent:parent&&!parent.deleted?parent.id:'',
    created:Number.isFinite(original.created)?original.created:copy.created});
   copyLeafBody(source,doc,original.id,copy.id);
