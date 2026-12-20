@@ -52,7 +52,10 @@ function App(){
  const[undoDelete,setUndoDelete]=useState<string|null>(null),[startupError,setStartupError]=useState('');
  useEffect(()=>{void removeLegacyVoiceModelCache().catch(()=>{});},[]);
  const editor=useRef<Editor|null>(null),cloud=useRef<CloudSync|null>(null),file=useRef<HTMLInputElement>(null),backupInput=useRef<HTMLInputElement>(null);
- const[updateAvailable,setUpdateAvailable]=useState(false);const swUpdate=useRef<((reloadPage?:boolean)=>Promise<void>)|null>(null);
+ const[updateAvailable,setUpdateAvailable]=useState(false),[checkingUpdate,setCheckingUpdate]=useState(false);
+ const swUpdate=useRef<((reloadPage?:boolean)=>Promise<void>)|null>(null);
+ const swRegistration=useRef<ServiceWorkerRegistration|null>(null);
+ const updateCheck=useRef<Promise<ServiceWorkerRegistration>|null>(null);
  const [config,setConfig]=useState<SyncConfig>(()=>{
   try{
    const saved=JSON.parse(localStorage.getItem('marginalia-cloud')||'null');
@@ -77,6 +80,50 @@ function App(){
  useEffect(()=>{if(ready)return startAutoRecovery(notify);},[ready]);
  useEffect(()=>{if(!focusedReview||view!=='editor'||sourceMode)return;const frame=requestAnimationFrame(()=>{const target=document.querySelector<HTMLElement>('[data-review-key="'+CSS.escape(focusedReview)+'"]');if(target){target.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});target.classList.add('review-focused');setFocusedReview(null);}});return()=>cancelAnimationFrame(frame);},[focusedReview,selected,view,sourceMode,editorEpoch,version]);
  async function updateApp(){if(sourceDirty)return notify('原文の変更を先に反映してください。');try{await checkpoint('アプリ更新前');await swUpdate.current?.(true);}catch(error){notify((error as Error).message);}}
+ async function checkForAppUpdate(manual=false){
+  const registration=swRegistration.current;
+  if(!registration||!navigator.onLine){
+   if(manual)notify(navigator.onLine?'更新チェックの準備中です。少し待ってお試しください。':'通信が戻ってから更新を確認してください。');
+   return;
+  }
+  if(manual)setCheckingUpdate(true);
+  try{
+   if(!registration.waiting){
+    updateCheck.current??=registration.update().finally(()=>{updateCheck.current=null;});
+    await updateCheck.current;
+   }
+   if(registration.waiting&&registration.active){
+    setUpdateAvailable(true);
+    if(manual)notify('更新があります。上部の「更新」で適用できます。');
+   }else if(manual){
+    notify(registration.installing?'更新データを準備しています。完了すると上部に「更新」が表示されます。':'最新版です。');
+   }
+  }catch{
+   if(manual)notify('更新を確認できませんでした。しばらくしてから再試行してください。');
+  }finally{
+   if(manual)setCheckingUpdate(false);
+  }
+ }
+ useEffect(()=>{
+  let lastCheck=0;
+  const check=()=>{
+   if(!swRegistration.current||!navigator.onLine||document.visibilityState!=='visible'||Date.now()-lastCheck<15000)return;
+   lastCheck=Date.now();
+   void checkForAppUpdate();
+  };
+  window.addEventListener('focus',check);
+  window.addEventListener('pageshow',check);
+  window.addEventListener('online',check);
+  document.addEventListener('visibilitychange',check);
+  const timer=setInterval(check,60000);
+  return()=>{
+   window.removeEventListener('focus',check);
+   window.removeEventListener('pageshow',check);
+   window.removeEventListener('online',check);
+   document.removeEventListener('visibilitychange',check);
+   clearInterval(timer);
+  };
+ },[]);
  useEffect(()=>{mainSurface.current?.scrollTo({top:0});},[view,view==='editor'?selected:null]);
  useEffect(()=>{
   if(!sidebarOpen||!matchMedia('(max-width: 820px)').matches)return;
@@ -97,7 +144,7 @@ function App(){
    setReady(true);
   }catch(error){setStartupError((error as Error).message);}
  }
- useEffect(()=>{const update=()=>setVersion(n=>n+1);doc.on('update',update);void initializeNotebook();const network=()=>setOnline(navigator.onLine);window.addEventListener('online',network);window.addEventListener('offline',network);const opening=(e:Event)=>openPageRef.current((e as CustomEvent).detail);window.addEventListener('open-page',opening);swUpdate.current=registerSW({onNeedRefresh:()=>{setUpdateAvailable(true);notify('更新があります。上部の「更新」で適用できます。');},onOfflineReady:()=>notify('オフラインでもページを編集できます。')});return()=>{doc.off('update',update);window.removeEventListener('online',network);window.removeEventListener('offline',network);window.removeEventListener('open-page',opening);cloud.current?.stop();};},[]);
+ useEffect(()=>{const update=()=>setVersion(n=>n+1);doc.on('update',update);void initializeNotebook();const network=()=>setOnline(navigator.onLine);window.addEventListener('online',network);window.addEventListener('offline',network);const opening=(e:Event)=>openPageRef.current((e as CustomEvent).detail);window.addEventListener('open-page',opening);swUpdate.current=registerSW({onRegisteredSW:(_url,registration)=>{swRegistration.current=registration||null;if(registration?.active)void checkForAppUpdate();},onNeedRefresh:()=>{setUpdateAvailable(true);notify('更新があります。上部の「更新」で適用できます。');},onOfflineReady:()=>notify('オフラインでもページを編集できます。')});return()=>{doc.off('update',update);window.removeEventListener('online',network);window.removeEventListener('offline',network);window.removeEventListener('open-page',opening);cloud.current?.stop();};},[]);
  useEffect(()=>{if(config.url&&config.key&&ready)cloudInitialization.current=connectCloud().then(()=>{});},[ready]);
  useEffect(()=>{
   if(!ready)return;
@@ -472,7 +519,7 @@ function App(){
   onSend={email=>void connectCloud({email})} onVerify={link=>connectCloud({link})} onVerifyCode={(email,code)=>connectCloud({email,code})} onRefresh={()=>void connectCloud(undefined,true)}
   onSignOut={()=>void signOutCloud()} onClose={()=>setSyncOpen(false)}/>}
  {settings&&<Dialog title="設定と接続" onClose={()=>setSettings(false)}>
-  <section><h3><Cloud size={17}/>クラウド同期</h3><button disabled={!ready} onClick={openSync}>{syncLabels[displayedSync]} · 同期を開く</button></section><section><h3><Sparkles size={17}/>ChatGPTとの接続</h3><p>MacでChatGPTとAI中継を設定すると、同じクラウド同期アカウントのiPhoneからも使えます。AIを使う間はMacを起動しておいてください。ChatGPTの契約枠を使い、API従量課金には切り替えません。</p><div className="ai-connection-status" role="status"><strong>{aiConnecting?'別画面でChatGPTへのログインを完了してください':aiStatus.connected?'ChatGPTに接続済み':'ChatGPTは未接続です'}</strong>{aiIssue&&<p>{aiIssue}</p>}{aiStatus.connected&&<p>{aiStatus.email} · ChatGPTの契約枠を使用</p>}</div><div className="settings-actions">{!mobileAI&&<button className="primary" disabled={aiConnecting} onClick={signInAI}>{aiConnecting?'接続の完了を待っています…':'MacでChatGPTに接続'}</button>}<button onClick={()=>void checkAI()}>接続を再確認</button>{aiConnecting&&<button onClick={()=>{pendingAI.current?.cleanup();setAiConnecting(false);setAiIssue('接続を中止しました。もう一度接続できます。');}}>接続を中止</button>}{!mobileAI&&<a className="companion-launch" href="marginalia-connect://start">接続アプリを起動</a>}</div>{mobileAI?<p>初回設定と再ログインはMacのmemoから行います。iPhoneで接続コードを入力する必要はありません。</p>:<p>接続画面が開かない場合は「接続アプリを起動」を押してから再接続してください。初回はChromeのローカルネットワーク接続を許可してください。</p>}{!mobileAI&&aiStatus.connected&&cloudSignedIn&&cloudEmail&&pairing.length>=20&&<RelaySetup key={cloudEmail} email={cloudEmail} request={configureRelay} onConnected={()=>{setRelayEnabled(true);notify('iPhone用のAI中継を有効にしました。');}}/>}{!mobileAI&&relayEnabled&&<p>iPhone用のAI中継に接続済みです。</p>}<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">ChatGPTの利用上限と接続を管理 ↗</a><details className="ai-advanced"><summary>詳細設定</summary><label>AI補助サーバーURL<input value={bridge} onChange={e=>setBridge(e.target.value)} placeholder="http://127.0.0.1:4318"/></label><label>接続コード<input type="password" autoComplete="off" value={pairing} onChange={e=>setPairing(e.target.value)} autoCapitalize="none"/></label><button onClick={()=>{localStorage.setItem('marginalia-bridge',bridge);localStorage.setItem('marginalia-pairing',pairing);void checkAI();}}>詳細設定を保存して確認</button>{aiStatus.connected&&<button onClick={async()=>{try{const result=await bridgeRequest('sign-out',{});setAiStatus({connected:false});notify(result.revoked?'ChatGPTから切断しました。':'端末から切断しました。ChatGPTの設定からも接続を解除してください。');}catch(error){setAiIssue((error as Error).message);}}}>ChatGPTから切断</button>}</details></section><section><h3><Download size={17}/>バックアップ</h3><p>数式、ページの構造、AIの変更案を含めて保存します。</p><div className="settings-actions"><button onClick={backup}>全ページを保存</button><button onClick={()=>openRecovery()}>自動バックアップから復元</button><button onClick={()=>backupInput.current?.click()}>バックアップを読み込む</button></div></section><section><h3>表示</h3><button onClick={()=>setTheme(theme==='light'?'dark':'light')}>{theme==='light'?'ダークモードにする':'ライトモードにする'}</button></section></Dialog>}
+  <section><h3><Cloud size={17}/>クラウド同期</h3><button disabled={!ready} onClick={openSync}>{syncLabels[displayedSync]} · 同期を開く</button></section><section><h3><Sparkles size={17}/>ChatGPTとの接続</h3><p>MacでChatGPTとAI中継を設定すると、同じクラウド同期アカウントのiPhoneからも使えます。AIを使う間はMacを起動しておいてください。ChatGPTの契約枠を使い、API従量課金には切り替えません。</p><div className="ai-connection-status" role="status"><strong>{aiConnecting?'別画面でChatGPTへのログインを完了してください':aiStatus.connected?'ChatGPTに接続済み':'ChatGPTは未接続です'}</strong>{aiIssue&&<p>{aiIssue}</p>}{aiStatus.connected&&<p>{aiStatus.email} · ChatGPTの契約枠を使用</p>}</div><div className="settings-actions">{!mobileAI&&<button className="primary" disabled={aiConnecting} onClick={signInAI}>{aiConnecting?'接続の完了を待っています…':'MacでChatGPTに接続'}</button>}<button onClick={()=>void checkAI()}>接続を再確認</button>{aiConnecting&&<button onClick={()=>{pendingAI.current?.cleanup();setAiConnecting(false);setAiIssue('接続を中止しました。もう一度接続できます。');}}>接続を中止</button>}{!mobileAI&&<a className="companion-launch" href="marginalia-connect://start">接続アプリを起動</a>}</div>{mobileAI?<p>初回設定と再ログインはMacのmemoから行います。iPhoneで接続コードを入力する必要はありません。</p>:<p>接続画面が開かない場合は「接続アプリを起動」を押してから再接続してください。初回はChromeのローカルネットワーク接続を許可してください。</p>}{!mobileAI&&aiStatus.connected&&cloudSignedIn&&cloudEmail&&pairing.length>=20&&<RelaySetup key={cloudEmail} email={cloudEmail} request={configureRelay} onConnected={()=>{setRelayEnabled(true);notify('iPhone用のAI中継を有効にしました。');}}/>}{!mobileAI&&relayEnabled&&<p>iPhone用のAI中継に接続済みです。</p>}<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">ChatGPTの利用上限と接続を管理 ↗</a><details className="ai-advanced"><summary>詳細設定</summary><label>AI補助サーバーURL<input value={bridge} onChange={e=>setBridge(e.target.value)} placeholder="http://127.0.0.1:4318"/></label><label>接続コード<input type="password" autoComplete="off" value={pairing} onChange={e=>setPairing(e.target.value)} autoCapitalize="none"/></label><button onClick={()=>{localStorage.setItem('marginalia-bridge',bridge);localStorage.setItem('marginalia-pairing',pairing);void checkAI();}}>詳細設定を保存して確認</button>{aiStatus.connected&&<button onClick={async()=>{try{const result=await bridgeRequest('sign-out',{});setAiStatus({connected:false});notify(result.revoked?'ChatGPTから切断しました。':'端末から切断しました。ChatGPTの設定からも接続を解除してください。');}catch(error){setAiIssue((error as Error).message);}}}>ChatGPTから切断</button>}</details></section><section><h3><Download size={17}/>バックアップ</h3><p>数式、ページの構造、AIの変更案を含めて保存します。</p><div className="settings-actions"><button onClick={backup}>全ページを保存</button><button onClick={()=>openRecovery()}>自動バックアップから復元</button><button onClick={()=>backupInput.current?.click()}>バックアップを読み込む</button></div></section><section><h3>アプリ</h3><button disabled={checkingUpdate||!ready} onClick={()=>void (updateAvailable?updateApp():checkForAppUpdate(true))}>{updateAvailable?'更新を適用':checkingUpdate?'確認中…':'更新を確認'}</button></section><section><h3>表示</h3><button onClick={()=>setTheme(theme==='light'?'dark':'light')}>{theme==='light'?'ダークモードにする':'ライトモードにする'}</button></section></Dialog>}
  {recoveryOpen&&<RecoveryDialog journalOnly={journalRecovery} allowRestore={ready} onClose={()=>setRecoveryOpen(false)} onNotice={notify} onRestore={id=>{setRecoveryOpen(false);setSettings(false);navigation.current?.navigate({view:'editor',pageId:id,query:''});notify('現在の本文を残したまま、別のページとして復元しました。');}}/>}
  </div>;
 }
